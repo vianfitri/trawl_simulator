@@ -1222,6 +1222,15 @@ class TrawlNmeaClientWidget(QWidget):
             Qt.AlignCenter, "m"
         )
 
+        # Kotak Catch Sensor di kanan bawah di samping cod-end
+        catch_box = QRectF(cod_cx + cod_tip_half_w + 48, cod_end_y - 58, 134, 60)
+        self._draw_catch_box(
+            painter, catch_box,
+            pct=self.catch_percent,
+            tons=self.catch_tonnage,
+            target_pt=QPointF(cod_cx + cod_tip_half_w, cod_end_y - 24)
+        )
+
         # Status Bar NMEA 0183
         status_rect = QRectF(0, h - 22, w, 22)
         painter.fillRect(status_rect, QColor("#0c121a"))
