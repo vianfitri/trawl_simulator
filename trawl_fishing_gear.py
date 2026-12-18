@@ -792,6 +792,64 @@ class TrawlNmeaClientWidget(QWidget):
                 Qt.AlignVCenter | Qt.AlignRight, val
             )
 
+    def _draw_catch_box(self, painter: QPainter, box_rect: QRectF,
+                        pct: float, tons: float, target_pt: QPointF):
+        """Kotak status persentase tangkapan ikan di samping cod-end."""
+        # Garis penghubung putus-putus ke cod-end
+        if pct < 60:
+            accent = QColor("#22c55e")
+        elif pct < 85:
+            accent = QColor("#f59e0b")
+        else:
+            accent = QColor("#ef4444")
+
+        painter.setPen(QPen(accent, 1.2, Qt.DashLine))
+        painter.drawLine(QPointF(box_rect.left(), box_rect.center().y()), target_pt)
+
+        # Background kotak gelap
+        painter.setPen(QPen(QColor("#3c648c"), 1.2))
+        painter.setBrush(QBrush(QColor(22, 33, 48, 238)))
+        painter.drawRect(box_rect)
+
+        # Header
+        hdr = QRectF(box_rect.left(), box_rect.top(), box_rect.width(), 18)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QBrush(accent))
+        painter.drawRect(hdr)
+
+        painter.setPen(QColor("#0f172a") if pct < 85 else QColor("#ffffff"))
+        painter.setFont(QFont("Segoe UI", 8.0, QFont.Bold))
+        painter.drawText(hdr.adjusted(6, 0, -6, 0), Qt.AlignVCenter | Qt.AlignLeft, "COD-END CATCH")
+
+        # Angka Persentase Besar
+        painter.setPen(QColor("#f2f7fc"))
+        painter.setFont(QFont("Consolas", 14, QFont.Bold))
+        painter.drawText(
+            QRectF(box_rect.left() + 8, box_rect.top() + 20, box_rect.width() - 16, 22),
+            Qt.AlignVCenter | Qt.AlignLeft, f"{pct:4.1f}%"
+        )
+
+        # Estimasi Tonase
+        painter.setPen(QColor("#8cb3d9"))
+        painter.setFont(QFont("Segoe UI", 8.5, QFont.Normal))
+        painter.drawText(
+            QRectF(box_rect.left() + 8, box_rect.top() + 22, box_rect.width() - 16, 20),
+            Qt.AlignVCenter | Qt.AlignRight, f"{tons:.1f} t"
+        )
+
+        # Progress Bar Horizontal
+        bar_bg = QRectF(box_rect.left() + 8, box_rect.bottom() - 14, box_rect.width() - 16, 7)
+        painter.setPen(QPen(QColor("#283d57"), 0.8))
+        painter.setBrush(QBrush(QColor("#0f172a")))
+        painter.drawRoundedRect(bar_bg, 2, 2)
+
+        fill_w = bar_bg.width() * max(0.0, min(1.0, pct / 100.0))
+        if fill_w > 1.0:
+            bar_fg = QRectF(bar_bg.left(), bar_bg.top(), fill_w, bar_bg.height())
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QBrush(accent))
+            painter.drawRoundedRect(bar_fg, 2, 2)
+
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
@@ -910,7 +968,7 @@ class TrawlNmeaClientWidget(QWidget):
         #     ry = blue_end_y + (cod_end_y - blue_end_y) * frac
         #     hw = blue_half_w * (1 - frac) + cod_tip_half_w * frac
         #     painter.drawLine(QPointF(cod_cx - hw + 2, ry), QPointF(cod_cx + hw - 2, ry))
-        
+
         # Faktor penggembungan cod-end berdasarkan persentase ikan (0.0 -> 1.0)
         fill_ratio = max(0.0, min(1.0, self.catch_percent / 100.0))
         bulge_w = fill_ratio * 18.0   # Melebar hingga +18px saat 100%
