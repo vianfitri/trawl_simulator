@@ -31,3 +31,15 @@ def parse_nmea_sentence(raw_line: str):
 
     parts = body.split(",")
     return parts[0], parts[1:]
+
+def format_nmea_coord(raw_val: str, hemi: str, is_lon: bool = False) -> str:
+    """Konversi format NMEA (DDMM.MMMM / DDDMM.MMMM) ke tampilan 'DD° MM.MMM'."""
+    if not raw_val or not hemi:
+        return "000° 0.000" if is_lon else "00° 0.000"
+    try:
+        deg_len = 3 if is_lon else 2
+        deg = raw_val[:deg_len]
+        minutes = float(raw_val[deg_len:])
+        return f"{deg}° {minutes:06.3f}"
+    except ValueError:
+        return "000° 0.000" if is_lon else "00° 0.000"

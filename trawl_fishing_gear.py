@@ -5,9 +5,176 @@ from PySide6.QtGui import (
     QPainter, QColor, QPen, QBrush, QFont, QLinearGradient, QRadialGradient, QPainterPath
 )
 from PySide6.QtNetwork import QTcpSocket
-from PySide6.QtWidgets import QApplication, QWidget, QHBoxLayout
+from PySide6.QtWidgets import QApplication, QWidget, QHBoxLayout, QVBoxLayout
 from nmea_codec import parse_nmea_sentence
 
+
+class SimradTitleBarWidget(QWidget):
+    """Title bar bergaya Simrad PI50/TV80 (Dark Mode) dengan data GPS, Hdg, Spd, Temp, Bottom."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedHeight(48)
+
+        # Data Telemetri Title Bar (Default sesuai acuan gambar)
+        self.lat_text = "00° 0.000"
+        self.lat_hemi = "N"
+        self.lon_text = "000° 0.000"
+        self.lon_hemi = "E"
+
+        self.heading = 0.0
+        self.speed_kts = 0.0
+        self.water_temp = 10.0
+        self.bottom_depth = 19.6
+
+    def update_nav_data(self, lat_text: str = None, lat_hemi: str = None,
+                        lon_text: str = None, lon_hemi: str = None,
+                        heading: float = None, speed_kts: float = None,
+                        water_temp: float = None, bottom_depth: float = None):
+        if lat_text is not None:
+            self.lat_text = lat_text
+        if lat_hemi is not None:
+            self.lat_hemi = lat_hemi
+        if lon_text is not None:
+            self.lon_text = lon_text
+        if lon_hemi is not None:
+            self.lon_hemi = lon_hemi
+        if heading is not None:
+            self.heading = heading
+        if speed_kts is not None:
+            self.speed_kts = speed_kts
+        if water_temp is not None:
+            self.water_temp = water_temp
+        if bottom_depth is not None:
+            self.bottom_depth = bottom_depth
+        self.update()
+
+    def _draw_separator(self, painter: QPainter, x: float, h: int):
+        painter.setPen(QPen(QColor("#233245"), 1.0))
+        painter.drawLine(QPointF(x, 6), QPointF(x, h - 6))
+        painter.setPen(QPen(QColor("#0a0f16"), 1.0))
+        painter.drawLine(QPointF(x + 1, 6), QPointF(x + 1, h - 6))
+
+    def _draw_metric(self, painter: QPainter, x: float, label: str, val_str: str,
+                     unit: str = "", min_val_w: float = 54.0) -> float:
+        """Menggambar kolom metrik (Label kecil di atas, angka biru/terang besar di bawah)."""
+        # Label atas
+        painter.setPen(QColor("#8ca6c2"))
+        painter.setFont(QFont("Segoe UI", 8.5, QFont.Normal))
+        painter.drawText(QPointF(x, 14), label)
+
+        # Nilai utama
+        f_val = QFont("Segoe UI", 18, QFont.Normal)
+        painter.setFont(f_val)
+        painter.setPen(QColor("#69a8e3"))
+        actual_w = painter.fontMetrics().horizontalAdvance(val_str)
+        slot_w = max(min_val_w, actual_w)
+        painter.drawText(QPointF(x, 38), val_str)
+
+        cursor_x = x + slot_w
+        if unit:
+            painter.setFont(QFont("Segoe UI", 9.0, QFont.Normal))
+            painter.setPen(QColor("#8ca6c2"))
+            unit_w = painter.fontMetrics().horizontalAdvance(unit)
+            painter.drawText(QPointF(cursor_x + 3, 37), unit)
+            cursor_x += unit_w + 3
+
+        return cursor_x
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        w, h = self.width(), self.height()
+
+        # Latar belakang gradasi gelap metalik agar serasi dengan panel canvas (#111822)
+        bg = QLinearGradient(0, 0, 0, h)
+        bg.setColorAt(0.0, QColor("#1e2938"))
+        bg.setColorAt(0.5, QColor("#151e2b"))
+        bg.setColorAt(1.0, QColor("#0f1620"))
+        painter.fillRect(0, 0, w, h, bg)
+
+        # Garis batas bawah
+        painter.setPen(QPen(QColor("#2c415c"), 1.2))
+        painter.drawLine(0, h - 1, w, h - 1)
+
+        # 1. Badge Logo "PI 50"
+        badge_rect = QRectF(8, 9, 86, 30)
+        painter.setPen(QPen(QColor("#435d7a"), 1.0))
+        painter.setBrush(QBrush(QColor("#253447")))
+        painter.drawRoundedRect(badge_rect, 4, 4)
+
+        # Bagian kiri hitam untuk "PI"
+        pi_rect = QRectF(9, 10, 42, 28)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QBrush(QColor("#0a0e14")))
+        painter.drawRoundedRect(pi_rect, 3, 3)
+
+        painter.setPen(QColor("#e2edf8"))
+        painter.setFont(QFont("Segoe UI", 13, QFont.Bold))
+        painter.drawText(pi_rect, Qt.AlignCenter, "PI")
+
+        # Bagian kanan "50"
+        s50_rect = QRectF(52, 10, 40, 28)
+        painter.setPen(QColor("#93c5fd"))
+        painter.setFont(QFont("Segoe UI", 13, QFont.Bold))
+        painter.drawText(s50_rect, Qt.AlignCenter, "50")
+
+        # 2. Ikon Chevron Ganda (Menu Collapse/Expand)
+        chev_x = 114
+        painter.setPen(QPen(QColor("#8cb3d9"), 2.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        for dy in (-4, 4):
+            p = QPainterPath()
+            p.moveTo(chev_x - 7, h * 0.5 + dy - 4)
+            p.lineTo(chev_x, h * 0.5 + dy + 2)
+            p.lineTo(chev_x + 7, h * 0.5 + dy - 4)
+            painter.drawPath(p)
+
+        self._draw_separator(painter, 134, h)
+
+        # 3. Ikon Kamera (Snapshot)
+        cam_rect = QRectF(146, 14, 28, 20)
+        painter.setPen(QPen(QColor("#8cb3d9"), 1.3))
+        painter.setBrush(QBrush(QColor("#1e2d40")))
+        painter.drawRoundedRect(cam_rect, 3, 3)
+        painter.drawRect(QRectF(154, 11, 12, 3))
+        painter.setBrush(QBrush(QColor("#0f172a")))
+        painter.drawEllipse(QPointF(160, 24), 5.0, 5.0)
+        painter.setBrush(QBrush(QColor("#4ea8de")))
+        painter.drawEllipse(QPointF(160, 24), 2.0, 2.0)
+
+        self._draw_separator(painter, 188, h)
+
+        # 4. Posisi GPS (Lat / Lon dua baris rata kanan)
+        gps_right_x = 342.0
+        painter.setFont(QFont("Segoe UI", 12.5, QFont.Normal))
+        f_hemi = QFont("Segoe UI", 8.0, QFont.Bold)
+
+        # Baris atas: Latitude
+        painter.setPen(QColor("#69a8e3"))
+        lat_w = painter.fontMetrics().horizontalAdvance(self.lat_text)
+        painter.drawText(QPointF(gps_right_x - lat_w - 14, 20), self.lat_text)
+        painter.setFont(f_hemi)
+        painter.setPen(QColor("#9cb6d1"))
+        painter.drawText(QPointF(gps_right_x - 11, 20), self.lat_hemi)
+
+        # Baris bawah: Longitude
+        painter.setFont(QFont("Segoe UI", 12.5, QFont.Normal))
+        painter.setPen(QColor("#69a8e3"))
+        lon_w = painter.fontMetrics().horizontalAdvance(self.lon_text)
+        painter.drawText(QPointF(gps_right_x - lon_w - 14, 39), self.lon_text)
+        painter.setFont(f_hemi)
+        painter.setPen(QColor("#9cb6d1"))
+        painter.drawText(QPointF(gps_right_x - 11, 39), self.lon_hemi)
+
+        # 5. Metrik Hdg, Spd, Temp, Bottom
+        cursor = gps_right_x + 22.0
+        cursor = self._draw_metric(painter, cursor, "Hdg", f"{self.heading:.1f}", unit="°", min_val_w=48.0)
+        cursor += 24.0
+        cursor = self._draw_metric(painter, cursor, "Spd", f"{self.speed_kts:.1f}", unit="kts", min_val_w=42.0)
+        cursor += 24.0
+        cursor = self._draw_metric(painter, cursor, "Temp", f"{self.water_temp:.1f}", unit="°C", min_val_w=52.0)
+        cursor += 24.0
+        self._draw_metric(painter, cursor, "Bottom", f"{self.bottom_depth:.1f}", unit="m", min_val_w=54.0)
 
 class TrawlFrontViewWidget(QWidget):
     """Panel kanan: Tampilan Front-Side Jaring Trawl, Otterboard Kiri/Kanan, dan Kedalaman (Depths)."""
@@ -397,14 +564,18 @@ class TrawlFrontViewWidget(QWidget):
         )
         painter.drawText(QRectF(14, h - 22, w - 20, 22), Qt.AlignVCenter | Qt.AlignLeft, footer_txt)
 
-
 class TrawlNmeaClientWidget(QWidget):
     """Panel kiri: Tampilan Top-View Jaring Trawl & Koneksi NMEA 0183 TCP."""
 
-    def __init__(self, host="127.0.0.1", port=5050, front_view: TrawlFrontViewWidget = None, parent=None):
+    def __init__(self, host="127.0.0.1", port=5050,
+                 front_view: TrawlFrontViewWidget = None, 
+                 title_bar: SimradTitleBarWidget = None,
+                 parent=None):
+        
         super().__init__(parent)
         self.setMinimumSize(600, 740)
         self.front_view = front_view
+        self.title_bar = title_bar
 
         self.host = host
         self.port = port
@@ -1254,16 +1425,41 @@ if __name__ == "__main__":
     win.setWindowTitle("Simrad TV80 - Dual View Trawl Display (Top View & Front Depths)")
     win.setStyleSheet("background-color: #111822;")
 
-    layout = QHBoxLayout(win)
-    layout.setContentsMargins(0, 0, 0, 0)
-    layout.setSpacing(0)
+    main_layout = QVBoxLayout(win)
+    main_layout.setContentsMargins(0, 0, 0, 0)
+    main_layout.setSpacing(0)
+
+    # 1. Title Bar di bagian paling atas
+    title_bar = SimradTitleBarWidget()
+    main_layout.addWidget(title_bar)
+
+    # 2. Area konten utama (Dual View Top & Front)
+    content_layout = QHBoxLayout()
+    content_layout.setContentsMargins(0, 0, 0, 0)
+    content_layout.setSpacing(0)
 
     front_view = TrawlFrontViewWidget()
-    top_view = TrawlNmeaClientWidget(host="127.0.0.1", port=5050, front_view=front_view)
+    top_view = TrawlNmeaClientWidget(
+        host="127.0.0.1",
+        port=5050,
+        front_view=front_view,
+        title_bar=title_bar
+    )
 
-    layout.addWidget(top_view, stretch=5)
-    layout.addWidget(front_view, stretch=4)
+    content_layout.addWidget(top_view, stretch=5)
+    content_layout.addWidget(front_view, stretch=4)
+    main_layout.addLayout(content_layout, stretch=1)
 
-    win.resize(1120, 760)
+    # layout = QHBoxLayout(win)
+    # layout.setContentsMargins(0, 0, 0, 0)
+    # layout.setSpacing(0)
+
+    # front_view = TrawlFrontViewWidget()
+    # top_view = TrawlNmeaClientWidget(host="127.0.0.1", port=5050, front_view=front_view)
+
+    # layout.addWidget(top_view, stretch=5)
+    # layout.addWidget(front_view, stretch=4)
+
+    win.resize(1120, 780)
     win.show()
     sys.exit(app.exec())
