@@ -414,6 +414,11 @@ class TrawlNmeaClientWidget(QWidget):
         self.valid_packets = 0
         self.bad_checksums = 0
 
+        # Data Catch Sensor (Persentase Penangkapan Ikan)
+        self.catch_percent = 35.0      # 0.0 - 100.0 %
+        self.catch_tonnage = 2.1       # Estimasi berat (ton)
+        self.has_explicit_catch = False
+
         # Data Telemetri Utama
         self.vessel_heading = 45.0
         self.door_spread = 24.9
@@ -523,6 +528,14 @@ class TrawlNmeaClientWidget(QWidget):
                 self.vessel_heading = float(fields[0])
                 self.update()
 
+            # $PSIMP,C,<catch_pct>,P,<est_tons>,T,A
+            elif formatter == "PSIMP" and len(fields) >= 6 and fields[0] == "C":
+                if fields[5] == "A":
+                    self.has_explicit_catch = True
+                    self.catch_percent = max(0.0, min(100.0, float(fields[1])))
+                    self.catch_tonnage = max(0.0, float(fields[3]))
+                    self.update()
+
             # $PSIMP,D,<spread>,M,<port_warp>,M,<stbd_warp>,M,<phase>,A
             elif formatter == "PSIMP" and len(fields) >= 9 and fields[0] == "D":
                 if fields[8] == "A":
@@ -600,6 +613,12 @@ class TrawlNmeaClientWidget(QWidget):
                     self.clearance = float(fields[4])
                     self._sync_front_view()
                     self.update()
+
+                if not self.has_explicit_catch:
+                    # Naik pelan seiring fase simulasi (simulasi ikan masuk)
+                    self.catch_percent = (self.catch_percent + 0.08) % 100.0
+                    self.catch_tonnage = self.catch_percent * 0.06  # Misal kapasitas penuh = 6 ton
+
         except (ValueError, IndexError):
             pass
 
@@ -869,28 +888,82 @@ class TrawlNmeaClientWidget(QWidget):
             painter.drawText(lbl_box, Qt.AlignCenter, val_txt)
 
         # Cod-end Merah
+        # red_path = QPainterPath()
+        # red_path.moveTo(cod_cx - blue_half_w, blue_end_y)
+        # red_path.quadTo(cod_cx, blue_end_y + 7, cod_cx + blue_half_w, blue_end_y)
+        # red_path.lineTo(cod_cx + cod_tip_half_w, cod_end_y - 12)
+        # red_path.quadTo(cod_cx + cod_tip_half_w, cod_end_y + 4, cod_cx, cod_end_y + 4)
+        # red_path.quadTo(cod_cx - cod_tip_half_w, cod_end_y + 4, cod_cx - cod_tip_half_w, cod_end_y - 12)
+        # red_path.closeSubpath()
+
+        # grad_red = QLinearGradient(cod_cx - blue_half_w, 0, cod_cx + blue_half_w, 0)
+        # grad_red.setColorAt(0.0, QColor("#7a2e2e"))
+        # grad_red.setColorAt(0.35, QColor("#b84b4b"))
+        # grad_red.setColorAt(0.75, QColor("#9e3c3c"))
+        # grad_red.setColorAt(1.0, QColor("#662424"))
+        # painter.setPen(QPen(QColor("#d96c6c"), 1.2))
+        # painter.setBrush(QBrush(grad_red))
+        # painter.drawPath(red_path)
+
+        # painter.setPen(QPen(QColor("#cf6363"), 1.0))
+        # for frac in (0.32, 0.65):
+        #     ry = blue_end_y + (cod_end_y - blue_end_y) * frac
+        #     hw = blue_half_w * (1 - frac) + cod_tip_half_w * frac
+        #     painter.drawLine(QPointF(cod_cx - hw + 2, ry), QPointF(cod_cx + hw - 2, ry))
+        
+        # Faktor penggembungan cod-end berdasarkan persentase ikan (0.0 -> 1.0)
+        fill_ratio = max(0.0, min(1.0, self.catch_percent / 100.0))
+        bulge_w = fill_ratio * 18.0   # Melebar hingga +18px saat 100%
+        cod_tip_half_w = max(8.0, wing_half_w * 0.14) + bulge_w
+
+        # --- SEGMEN 3: COD-END MERAH + EFEK TERISI IKAN ---
         red_path = QPainterPath()
         red_path.moveTo(cod_cx - blue_half_w, blue_end_y)
         red_path.quadTo(cod_cx, blue_end_y + 7, cod_cx + blue_half_w, blue_end_y)
-        red_path.lineTo(cod_cx + cod_tip_half_w, cod_end_y - 12)
-        red_path.quadTo(cod_cx + cod_tip_half_w, cod_end_y + 4, cod_cx, cod_end_y + 4)
-        red_path.quadTo(cod_cx - cod_tip_half_w, cod_end_y + 4, cod_cx - cod_tip_half_w, cod_end_y - 12)
+        red_path.lineTo(cod_cx + cod_tip_half_w, cod_end_y - 14)
+        red_path.quadTo(cod_cx + cod_tip_half_w, cod_end_y + 6, cod_cx, cod_end_y + 6)
+        red_path.quadTo(cod_cx - cod_tip_half_w, cod_end_y + 6, cod_cx - cod_tip_half_w, cod_end_y - 14)
         red_path.closeSubpath()
 
+        # Warna dasar jaring merah gelap
         grad_red = QLinearGradient(cod_cx - blue_half_w, 0, cod_cx + blue_half_w, 0)
-        grad_red.setColorAt(0.0, QColor("#7a2e2e"))
-        grad_red.setColorAt(0.35, QColor("#b84b4b"))
-        grad_red.setColorAt(0.75, QColor("#9e3c3c"))
-        grad_red.setColorAt(1.0, QColor("#662424"))
+        grad_red.setColorAt(0.0, QColor("#5c2222"))
+        grad_red.setColorAt(0.5, QColor("#8c3636"))
+        grad_red.setColorAt(1.0, QColor("#4d1c1c"))
         painter.setPen(QPen(QColor("#d96c6c"), 1.2))
         painter.setBrush(QBrush(grad_red))
         painter.drawPath(red_path)
 
-        painter.setPen(QPen(QColor("#cf6363"), 1.0))
-        for frac in (0.32, 0.65):
-            ry = blue_end_y + (cod_end_y - blue_end_y) * frac
-            hw = blue_half_w * (1 - frac) + cod_tip_half_w * frac
-            painter.drawLine(QPointF(cod_cx - hw + 2, ry), QPointF(cod_cx + hw - 2, ry))
+        # Clip area cod-end agar efek isi ikan (gradien fill) rapi di dalam jaring
+        if fill_ratio > 0.01:
+            painter.save()
+            painter.setClipPath(red_path)
+
+            cod_height = (cod_end_y + 6) - blue_end_y
+            fill_top_y = (cod_end_y + 6) - (cod_height * fill_ratio)
+
+            # Indikator warna: Hijau (<60%), Kuning/Oranye (60-85%), Merah Terang (>85%)
+            if self.catch_percent < 60:
+                fill_color = QColor(34, 197, 94, 185)     # Hijau
+                line_color = QColor("#86efac")
+            elif self.catch_percent < 85:
+                fill_color = QColor(245, 158, 11, 200)    # Oranye
+                line_color = QColor("#fde047")
+            else:
+                fill_color = QColor(239, 68, 68, 220)     # Merah penuh
+                line_color = QColor("#fca5a5")
+
+            painter.fillRect(
+                QRectF(cod_cx - cod_tip_half_w - 20, fill_top_y, (cod_tip_half_w + 20) * 2, cod_height),
+                fill_color
+            )
+            # Garis batas atas isi ikan
+            painter.setPen(QPen(line_color, 1.5))
+            painter.drawLine(
+                QPointF(cod_cx - cod_tip_half_w - 15, fill_top_y),
+                QPointF(cod_cx + cod_tip_half_w + 15, fill_top_y)
+            )
+            painter.restore()
 
         # Belly Biru
         blue_path = QPainterPath()
