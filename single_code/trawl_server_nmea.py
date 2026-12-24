@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, QTextEdit,
     QLabel, QSlider, QDoubleSpinBox, QGroupBox, QGridLayout, QCheckBox, QPushButton
 )
-from nmea_codec import build_nmea_sentence
+from single_code.nmea_codec import build_nmea_sentence
 
 
 class TrawlNmeaServer(QWidget):

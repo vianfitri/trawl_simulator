@@ -6,7 +6,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtNetwork import QTcpSocket
 from PySide6.QtWidgets import QApplication, QWidget, QHBoxLayout, QVBoxLayout
-from nmea_codec import parse_nmea_sentence
+from single_code.nmea_codec import parse_nmea_sentence
 
 
 class SimradTitleBarWidget(QWidget):
