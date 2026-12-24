@@ -26,8 +26,10 @@ class EnvironmentState:
 class WinchState:
     warp_port_len: float = 150.0   # Panjang tali kiri (m)
     warp_stbd_len: float = 150.0   # Panjang tali kanan (m)
-    warp_speed_cmd: float = 0.0    # -1.0 (Haul/Tarik), 0.0 (Stop), +1.0 (Shoot/Ulur)
-    brake_engaged: bool = False
+    warp_port_cmd: float = 0.0     # -1.0 (Haul), 0.0 (Stop), +1.0 (Shoot)
+    warp_stbd_cmd: float = 0.0     # -1.0 (Haul), 0.0 (Stop), +1.0 (Shoot)
+    brake_port: bool = False
+    brake_stbd: bool = False
     tension_port_kg: float = 1200.0
     tension_stbd_kg: float = 1200.0
 

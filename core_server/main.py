@@ -97,14 +97,18 @@ async def handle_control_client(reader, writer):
             if not data:
                 break
             cmd = json.loads(data.decode("utf-8"))
-            if "winch_cmd" in cmd:
-                state.winch.warp_speed_cmd = float(cmd["winch_cmd"])
-            if "brake" in cmd:
-                state.winch.brake_engaged = bool(cmd["brake"])
             if "wave_height" in cmd:
                 state.env.wave_height = float(cmd["wave_height"])
             if "speed_knots" in cmd:
                 state.vessel.speed_knots = float(cmd["speed_knots"])
+            if "winch_port_cmd" in cmd:
+                state.winch.warp_port_cmd = float(cmd["winch_port_cmd"])
+            if "winch_stbd_cmd" in cmd:
+                state.winch.warp_stbd_cmd = float(cmd["winch_stbd_cmd"])
+            if "brake_port" in cmd:
+                state.winch.brake_port = bool(cmd["brake_port"])
+            if "brake_stbd" in cmd:
+                state.winch.brake_stbd = bool(cmd["brake_stbd"])
             writer.write(b'{"status":"ok"}\n')
             await writer.drain()
     except Exception:
