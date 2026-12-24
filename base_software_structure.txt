@@ -1,0 +1,16 @@
+trawl_simulator/
+├── core_server/                 # Otak simulasi (Python asyncio)
+│   ├── main.py                  # Entry point, menjalankan loop simulasi & semua server TCP/UDP
+│   ├── state.py                 # Pusat data (Shared State) kapal, laut, jaring, dan winch
+│   ├── physics/
+│   │   ├── stability.py         # Efek stabilitas sederhana (Roll, Pitch, Heave akibat ombak & tarikan jaring)
+│   │   └── trawl_dynamics.py    # Dinamika jaring, spread pintu (otterboard), kedalaman, & tension warp
+│   └── protocols/
+│       └── nmea_builder.py      # Pembentuk kalimat NMEA 0183 lengkap dengan checksum
+├── clients/
+│   ├── instructor_app.py        # GUI Instruktur (PySide6)
+│   ├── winch_control.py         # Simulator/Jembatan kontrol winch (GUI + siap integrasi Modbus)
+│   ├── trawl_display.py         # Klien penerima NMEA 0183 (Fishing Gear Monitor)
+│   ├── fish_finder.py           # Klien penerima data echogram/kedalaman
+│   └── omni_sonar.py            # Klien penerima data sapuan omni 360°
+└── requirements.txt
