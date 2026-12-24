@@ -18,7 +18,7 @@ def update_stability(state: SimState, dt: float):
 
     # 3. Efek beban total pada buritan (pitch ke belakang saat hauling berat)
     total_tension = state.winch.tension_port_kg + state.winch.tension_stbd_kg
-    trim_from_trawl = -(total_tension / 5000.0) * 2.0
+    trim_from_trawl = +(total_tension / 5000.0) * 2.0
 
     state.vessel.roll = round(base_roll + heeling_from_winch, 2)
     state.vessel.pitch = round(base_pitch + trim_from_trawl, 2)
