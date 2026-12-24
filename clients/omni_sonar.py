@@ -72,15 +72,21 @@ class OmniSonarCanvas(QWidget):
         p.drawLine(int(cx - trawl_dist_px * 0.4), int(cy + 45), int(cx + trawl_dist_px * 0.4), int(cy + 45))
 
         # Fish Schools
+        p.setFont(QFont("Consolas", 8))
         for fish in self.data.get("fish_schools", []):
             brg_rad = math.radians(fish["bearing"] - 90.0)
             dist_px = min(radius, (fish["range"] / self.max_range) * radius)
             fx = cx + math.cos(brg_rad) * dist_px
             fy = cy + math.sin(brg_rad) * dist_px
-            size = int(10 + fish.get("density", 0.5) * 18)
-            p.setBrush(QBrush(QColor(255, 60, 40, 180)))
+            density = fish.get("density", 0.5)
+            size = int(10 + density * 24)
+
+            p.setBrush(QBrush(QColor(255, 60, 40, int(120 + density * 120))))
             p.setPen(Qt.NoPen)
             p.drawEllipse(int(fx - size / 2), int(fy - size / 2), size, size)
+
+            p.setPen(QColor("#ffe5e9"))
+            p.drawText(int(fx + size / 2 + 4), int(fy + 4), f"F{fish.get('id', '?')} {fish.get('depth', 0):.0f}m")
 
         # Garis Sweep
         sw_rad = math.radians(self.sweep_angle - 90.0)

@@ -8,6 +8,8 @@ from physics.trawl_dynamics import update_trawl_dynamics
 from protocols.nmea_builder import build_nmea_batch
 
 state = SimState()
+# Tambahkan di bagian atas main.py (setelah state = SimState())
+next_fish_id = max((f.get("id", 0) for f in state.fish_schools), default=0) + 1
 
 # Daftar klien TCP terhubung
 nmea_clients = set()
@@ -91,12 +93,14 @@ async def handle_sensor_client(reader, writer):
 
 async def handle_control_client(reader, writer):
     """Menangani perintah JSON dari Instruktur & Winch Control (Port 5053)."""
+    global next_fish_id
     try:
         while True:
             data = await reader.readline()
             if not data:
                 break
             cmd = json.loads(data.decode("utf-8"))
+
             if "wave_height" in cmd:
                 state.env.wave_height = float(cmd["wave_height"])
             if "speed_knots" in cmd:
@@ -109,6 +113,37 @@ async def handle_control_client(reader, writer):
                 state.winch.brake_port = bool(cmd["brake_port"])
             if "brake_stbd" in cmd:
                 state.winch.brake_stbd = bool(cmd["brake_stbd"])
+
+            # --- Perintah Fish School ---
+            if "add_fish_school" in cmd:
+                fs = cmd["add_fish_school"]
+                school = {
+                    "id": next_fish_id,
+                    "bearing": float(fs.get("bearing", 0.0)) % 360.0,
+                    "range": max(5.0, float(fs.get("range", 150.0))),
+                    "depth": max(1.0, float(fs.get("depth", 50.0))),
+                    "density": max(0.1, min(1.0, float(fs.get("density", 0.8)))),
+                }
+                state.fish_schools.append(school)
+                next_fish_id += 1
+                writer.write((json.dumps({"status": "ok", "added": school}) + "\n").encode("utf-8"))
+                await writer.drain()
+                continue
+
+            if "remove_fish_school" in cmd:
+                target_id = int(cmd["remove_fish_school"])
+                state.fish_schools = [f for f in state.fish_schools if f.get("id") != target_id]
+
+            if cmd.get("clear_fish_schools"):
+                state.fish_schools.clear()
+
+            if cmd.get("get_fish_schools"):
+                writer.write(
+                    (json.dumps({"status": "ok", "fish_schools": state.fish_schools}) + "\n").encode("utf-8")
+                )
+                await writer.drain()
+                continue
+
             writer.write(b'{"status":"ok"}\n')
             await writer.drain()
     except Exception:
