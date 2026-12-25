@@ -8,8 +8,10 @@ from physics.trawl_dynamics import update_trawl_dynamics
 from protocols.nmea_builder import build_nmea_batch
 
 state = SimState()
-# Tambahkan di bagian atas main.py (setelah state = SimState())
 next_fish_id = max((f.get("id", 0) for f in state.fish_schools), default=0) + 1
+
+# Event global untuk menghentikan semua loop secara aman
+shutdown_event = asyncio.Event()
 
 # Daftar klien TCP terhubung
 nmea_clients = set()
@@ -19,19 +21,18 @@ sensor_clients = set()
 unity_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 UNITY_ADDR = ("127.0.0.1", 5005)
 
+
 async def physics_loop():
     last_time = time.time()
-    while True:
+    while not shutdown_event.is_set():
         now = time.time()
         dt = now - last_time
         last_time = now
 
-        # Update fisika
         update_trawl_dynamics(state, dt)
         update_stability(state, dt)
         state.timestamp = now
 
-        # Kirim UDP ke Unity3D (20 Hz)
         unity_payload = json.dumps({
             "roll": state.vessel.roll,
             "pitch": state.vessel.pitch,
@@ -42,13 +43,19 @@ async def physics_loop():
             "warp_stbd": state.winch.warp_stbd_len,
             "wave_height": state.env.wave_height
         }).encode("utf-8")
-        unity_sock.sendto(unity_payload, UNITY_ADDR)
+        try:
+            unity_sock.sendto(unity_payload, UNITY_ADDR)
+        except OSError:
+            pass
 
-        await asyncio.sleep(0.05)  # 20 Hz
+        try:
+            await asyncio.wait_for(shutdown_event.wait(), timeout=0.05)
+        except asyncio.TimeoutError:
+            pass
+
 
 async def broadcast_loop():
-    while True:
-        # Kirim NMEA 0183 ke Fishing Gear Monitor
+    while not shutdown_event.is_set():
         nmea_msg = build_nmea_batch(state).encode("ascii")
         for writer in list(nmea_clients):
             try:
@@ -57,7 +64,6 @@ async def broadcast_loop():
             except Exception:
                 nmea_clients.discard(writer)
 
-        # Kirim JSON ke Fish Finder & Omni Sonar
         sensor_payload = (json.dumps({
             "depth": state.env.water_depth,
             "headrope_depth": state.trawl.headrope_depth,
@@ -71,35 +77,56 @@ async def broadcast_loop():
             except Exception:
                 sensor_clients.discard(writer)
 
-        await asyncio.sleep(0.5)  # 2 Hz untuk instrumen
+        try:
+            await asyncio.wait_for(shutdown_event.wait(), timeout=0.5)
+        except asyncio.TimeoutError:
+            pass
+
 
 async def handle_nmea_client(reader, writer):
     nmea_clients.add(writer)
     try:
-        while await reader.read(1024):
-            pass
+        while not shutdown_event.is_set():
+            data = await reader.read(1024)
+            if not data:
+                break
+    except asyncio.CancelledError:
+        pass
     finally:
         nmea_clients.discard(writer)
         writer.close()
 
+
 async def handle_sensor_client(reader, writer):
     sensor_clients.add(writer)
     try:
-        while await reader.read(1024):
-            pass
+        while not shutdown_event.is_set():
+            data = await reader.read(1024)
+            if not data:
+                break
+    except asyncio.CancelledError:
+        pass
     finally:
         sensor_clients.discard(writer)
         writer.close()
+
 
 async def handle_control_client(reader, writer):
     """Menangani perintah JSON dari Instruktur & Winch Control (Port 5053)."""
     global next_fish_id
     try:
-        while True:
+        while not shutdown_event.is_set():
             data = await reader.readline()
             if not data:
                 break
             cmd = json.loads(data.decode("utf-8"))
+
+            if cmd.get("shutdown"):
+                writer.write(b'{"status":"shutting_down"}\n')
+                await writer.drain()
+                print("[SERVER] Perintah shutdown diterima dari klien.")
+                shutdown_event.set()
+                break
 
             if "wave_height" in cmd:
                 state.env.wave_height = float(cmd["wave_height"])
@@ -114,7 +141,6 @@ async def handle_control_client(reader, writer):
             if "brake_stbd" in cmd:
                 state.winch.brake_stbd = bool(cmd["brake_stbd"])
 
-            # --- Perintah Fish School ---
             if "add_fish_school" in cmd:
                 fs = cmd["add_fish_school"]
                 school = {
@@ -146,24 +172,55 @@ async def handle_control_client(reader, writer):
 
             writer.write(b'{"status":"ok"}\n')
             await writer.drain()
-    except Exception:
+    except (asyncio.CancelledError, Exception):
         pass
     finally:
         writer.close()
+
+
+async def cleanup(servers):
+    """Menutup semua socket server, klien aktif, dan socket UDP dengan aman."""
+    print("[SERVER] Menutup koneksi klien & server...")
+    for w in list(nmea_clients) + list(sensor_clients):
+        try:
+            w.close()
+            await w.wait_closed()
+        except Exception:
+            pass
+    nmea_clients.clear()
+    sensor_clients.clear()
+
+    for srv in servers:
+        srv.close()
+        await srv.wait_closed()
+
+    unity_sock.close()
+    print("[SERVER] Server berhenti dengan aman.")
+
 
 async def main():
     srv_nmea = await asyncio.start_server(handle_nmea_client, "0.0.0.0", 5050)
     srv_sensor = await asyncio.start_server(handle_sensor_client, "0.0.0.0", 5051)
     srv_ctrl = await asyncio.start_server(handle_control_client, "0.0.0.0", 5053)
-    print("Core Server berjalan: UDP->5005(Unity), TCP 5050(NMEA), 5051(Sonar/FF), 5053(Ctrl)")
+    servers = [srv_nmea, srv_sensor, srv_ctrl]
 
-    await asyncio.gather(
-        physics_loop(),
-        broadcast_loop(),
-        srv_nmea.serve_forever(),
-        srv_sensor.serve_forever(),
-        srv_ctrl.serve_forever()
-    )
+    print("Core Server berjalan: UDP->5005(Unity), TCP 5050(NMEA), 5051(Sonar/FF), 5053(Ctrl)")
+    print("Tekan Ctrl+C atau kirim perintah {'shutdown': true} ke port 5053 untuk berhenti.")
+
+    task_physics = asyncio.create_task(physics_loop())
+    task_broadcast = asyncio.create_task(broadcast_loop())
+
+    try:
+        await shutdown_event.wait()
+    finally:
+        task_physics.cancel()
+        task_broadcast.cancel()
+        await asyncio.gather(task_physics, task_broadcast, return_exceptions=True)
+        await cleanup(servers)
+
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        print("\n[SERVER] Dihentikan oleh pengguna (Ctrl+C).")

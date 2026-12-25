@@ -100,6 +100,12 @@ class InstructorApp(QWidget):
         fish_layout.addWidget(self.fish_list)
 
         layout.addWidget(fish_group)
+        self.btn_stop_server = QPushButton("Stop Core Server")
+        self.btn_stop_server.setStyleSheet(
+            "background-color: #7f1d1d; border: 1px solid #ef4444; color: #fecaca; font-weight: bold;"
+        )
+        self.btn_stop_server.clicked.connect(self.stop_server)
+        layout.addWidget(self.btn_stop_server)
         self.sync_fish_schools()
 
     def send_cmd(self, payload: dict) -> dict:
@@ -172,6 +178,14 @@ class InstructorApp(QWidget):
         except Exception:
             pass
         event.accept()
+
+    def stop_server(self):
+        try:
+            self.send_cmd({"shutdown": True})
+            self.btn_stop_server.setEnabled(False)
+            self.btn_stop_server.setText("Server Stopped")
+        except Exception:
+            pass
 
 
 if __name__ == "__main__":
